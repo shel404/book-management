@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Like } from 'typeorm';
@@ -31,6 +32,17 @@ export class BooksService {
       );
     }
 
+    // Check if ISBN already exists
+    const existingBook = await this.booksRepository.findOne({
+      where: { isbn: createBookDto.isbn },
+    });
+
+    if (existingBook) {
+      throw new ConflictException(
+        `Book with ISBN ${createBookDto.isbn} already exists`,
+      );
+    }
+
     const bookData: any = {
       title: createBookDto.title,
       isbn: createBookDto.isbn,
@@ -42,11 +54,20 @@ export class BooksService {
       bookData.publishedDate = new Date(createBookDto.publishedDate);
     }
 
-    const book = this.booksRepository.create(bookData);
-    const savedBook = await this.booksRepository.save(book);
-    const bookEntity = Array.isArray(savedBook) ? savedBook[0] : savedBook;
+    try {
+      const book = this.booksRepository.create(bookData);
+      const savedBook = await this.booksRepository.save(book);
+      const bookEntity = Array.isArray(savedBook) ? savedBook[0] : savedBook;
 
-    return this.findOne(bookEntity.id);
+      return this.findOne(bookEntity.id);
+    } catch (error) {
+      if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        throw new ConflictException(
+          `Book with ISBN ${createBookDto.isbn} already exists`,
+        );
+      }
+      throw error;
+    }
   }
 
   async findAll(

@@ -14,6 +14,7 @@ import {
 import { BooksService } from './books.service';
 import { CreateBookDto } from './dto/create-book.dto';
 import { UpdateBookDto } from './dto/update-book.dto';
+import { BookSearchDto } from '../common/dto/pagination.dto';
 
 @Controller('books')
 export class BooksController {
@@ -25,19 +26,13 @@ export class BooksController {
   }
 
   @Get()
-  findAll(
-    @Query('page') page: string = '1',
-    @Query('limit') limit: string = '10',
-    @Query('title') title?: string,
-    @Query('isbn') isbn?: string,
-    @Query('authorId') authorId?: string,
-  ) {
+  findAll(@Query() searchDto: BookSearchDto) {
     return this.booksService.findAll(
-      parseInt(page),
-      parseInt(limit),
-      title,
-      isbn,
-      authorId ? parseInt(authorId) : undefined,
+      parseInt(searchDto.page || '1'),
+      parseInt(searchDto.limit || '10'),
+      searchDto.title,
+      searchDto.isbn,
+      searchDto.authorId ? parseInt(searchDto.authorId) : undefined,
     );
   }
 

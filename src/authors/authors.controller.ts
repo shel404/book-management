@@ -14,6 +14,7 @@ import {
 import { AuthorsService } from './authors.service';
 import { CreateAuthorDto } from './dto/create-author.dto';
 import { UpdateAuthorDto } from './dto/update-author.dto';
+import { AuthorSearchDto } from '../common/dto/pagination.dto';
 
 @Controller('authors')
 export class AuthorsController {
@@ -25,17 +26,12 @@ export class AuthorsController {
   }
 
   @Get()
-  findAll(
-    @Query('page') page: string = '1',
-    @Query('limit') limit: string = '10',
-    @Query('firstName') firstName?: string,
-    @Query('lastName') lastName?: string,
-  ) {
+  findAll(@Query() searchDto: AuthorSearchDto) {
     return this.authorsService.findAll(
-      parseInt(page),
-      parseInt(limit),
-      firstName,
-      lastName,
+      parseInt(searchDto.page || '1'),
+      parseInt(searchDto.limit || '10'),
+      searchDto.firstName,
+      searchDto.lastName,
     );
   }
 
