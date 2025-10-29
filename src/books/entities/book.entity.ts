@@ -7,7 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
-import { Author } from './author.entity';
+import { Author } from '../../authors/entities/author.entity';
 
 @Entity('books')
 export class Book {
@@ -26,7 +26,10 @@ export class Book {
   @Column({ type: 'varchar', length: 100, nullable: true })
   genre?: string;
 
-  @ManyToOne(() => Author, (author) => author.books, { nullable: false })
+  @ManyToOne(() => Author, (author) => author.books, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'authorId' })
   author: Author;
 
