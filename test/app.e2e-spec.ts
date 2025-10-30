@@ -4,9 +4,11 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { ValidationExceptionFilter } from '../src/common/filters/validation-exception.filter';
+import { DataSource } from 'typeorm';
 
 describe('Book Management API (e2e)', () => {
   let app: INestApplication<App>;
+  let dataSource: DataSource;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -29,6 +31,15 @@ describe('Book Management API (e2e)', () => {
     app.useGlobalFilters(new ValidationExceptionFilter());
 
     await app.init();
+
+    // Get the DataSource for database cleanup
+    dataSource = app.get(DataSource);
+  });
+
+  beforeEach(async () => {
+    // Clean the database before each test
+    await dataSource.query('DELETE FROM books');
+    await dataSource.query('DELETE FROM authors');
   });
 
   afterAll(async () => {
@@ -106,12 +117,25 @@ describe('Book Management API (e2e)', () => {
 
     describe('GET /authors/:id', () => {
       it('should retrieve the created author', async () => {
+        // Create an author first
+        const createResponse = await request(app.getHttpServer())
+          .post('/authors')
+          .send({
+            firstName: 'Jane',
+            lastName: 'Austen',
+            bio: 'English novelist known for her wit and social commentary',
+            birthDate: '1775-12-16',
+          })
+          .expect(201);
+
+        const authorId = createResponse.body.id;
+
         const response = await request(app.getHttpServer())
-          .get(`/authors/${createdAuthorId}`)
+          .get(`/authors/${authorId}`)
           .expect(200);
 
         expect(response.body).toMatchObject({
-          id: createdAuthorId,
+          id: authorId,
           firstName: 'Jane',
           lastName: 'Austen',
           bio: 'English novelist known for her wit and social commentary',
@@ -131,6 +155,16 @@ describe('Book Management API (e2e)', () => {
 
     describe('GET /authors', () => {
       it('should return paginated list of authors', async () => {
+        // Create an author first
+        await request(app.getHttpServer())
+          .post('/authors')
+          .send({
+            firstName: 'Jane',
+            lastName: 'Austen',
+            bio: 'English novelist known for her wit and social commentary',
+          })
+          .expect(201);
+
         const response = await request(app.getHttpServer())
           .get('/authors?page=1&limit=10')
           .expect(200);
@@ -149,6 +183,16 @@ describe('Book Management API (e2e)', () => {
       });
 
       it('should filter authors by firstName', async () => {
+        // Create an author first
+        await request(app.getHttpServer())
+          .post('/authors')
+          .send({
+            firstName: 'Jane',
+            lastName: 'Austen',
+            bio: 'English novelist known for her wit and social commentary',
+          })
+          .expect(201);
+
         const response = await request(app.getHttpServer())
           .get('/authors?firstName=Jane')
           .expect(200);
@@ -171,17 +215,29 @@ describe('Book Management API (e2e)', () => {
 
     describe('PATCH /authors/:id', () => {
       it('should update an author successfully', async () => {
+        // Create an author first
+        const createResponse = await request(app.getHttpServer())
+          .post('/authors')
+          .send({
+            firstName: 'Jane',
+            lastName: 'Austen',
+            bio: 'English novelist known for her wit and social commentary',
+          })
+          .expect(201);
+
+        const authorId = createResponse.body.id;
+
         const updateDto = {
           bio: 'Updated biography for Jane Austen',
         };
 
         const response = await request(app.getHttpServer())
-          .patch(`/authors/${createdAuthorId}`)
+          .patch(`/authors/${authorId}`)
           .send(updateDto)
           .expect(200);
 
         expect(response.body).toMatchObject({
-          id: createdAuthorId,
+          id: authorId,
           bio: 'Updated biography for Jane Austen',
         });
       });
@@ -268,7 +324,7 @@ describe('Book Management API (e2e)', () => {
     let createdBookId: number;
     let authorId: number;
 
-    beforeAll(async () => {
+    beforeEach(async () => {
       // Create an author for book tests
       const authorResponse = await request(app.getHttpServer())
         .post('/authors')
@@ -346,6 +402,21 @@ describe('Book Management API (e2e)', () => {
       });
 
       it('should fail when ISBN already exists', async () => {
+        // First create a book
+        const firstBookDto = {
+          title: '1984',
+          isbn: '978-0-452-28423-4',
+          publishedDate: '1949-06-08',
+          genre: 'Dystopian Fiction',
+          authorId: authorId,
+        };
+
+        await request(app.getHttpServer())
+          .post('/books')
+          .send(firstBookDto)
+          .expect(201);
+
+        // Then try to create another book with the same ISBN
         const duplicateDto = {
           title: 'Another Book',
           isbn: '978-0-452-28423-4', // Same ISBN as created book
@@ -361,12 +432,28 @@ describe('Book Management API (e2e)', () => {
 
     describe('GET /books/:id', () => {
       it('should retrieve the created book with author information', async () => {
+        // Create a book first
+        const createBookDto = {
+          title: '1984',
+          isbn: '978-0-452-28423-4',
+          publishedDate: '1949-06-08',
+          genre: 'Dystopian Fiction',
+          authorId: authorId,
+        };
+
+        const createResponse = await request(app.getHttpServer())
+          .post('/books')
+          .send(createBookDto)
+          .expect(201);
+
+        const bookId = createResponse.body.id;
+
         const response = await request(app.getHttpServer())
-          .get(`/books/${createdBookId}`)
+          .get(`/books/${bookId}`)
           .expect(200);
 
         expect(response.body).toMatchObject({
-          id: createdBookId,
+          id: bookId,
           title: '1984',
           isbn: '978-0-452-28423-4',
           author: expect.objectContaining({
@@ -384,6 +471,20 @@ describe('Book Management API (e2e)', () => {
 
     describe('GET /books', () => {
       it('should return paginated list of books with author information', async () => {
+        // Create a book first
+        const createBookDto = {
+          title: '1984',
+          isbn: '978-0-452-28423-4',
+          publishedDate: '1949-06-08',
+          genre: 'Dystopian Fiction',
+          authorId: authorId,
+        };
+
+        await request(app.getHttpServer())
+          .post('/books')
+          .send(createBookDto)
+          .expect(201);
+
         const response = await request(app.getHttpServer())
           .get('/books?page=1&limit=10')
           .expect(200);
@@ -403,6 +504,20 @@ describe('Book Management API (e2e)', () => {
       });
 
       it('should filter books by title', async () => {
+        // Create a book first
+        const createBookDto = {
+          title: '1984',
+          isbn: '978-0-452-28423-4',
+          publishedDate: '1949-06-08',
+          genre: 'Dystopian Fiction',
+          authorId: authorId,
+        };
+
+        await request(app.getHttpServer())
+          .post('/books')
+          .send(createBookDto)
+          .expect(201);
+
         const response = await request(app.getHttpServer())
           .get('/books?title=1984')
           .expect(200);
@@ -417,6 +532,20 @@ describe('Book Management API (e2e)', () => {
       });
 
       it('should filter books by authorId', async () => {
+        // Create a book first
+        const createBookDto = {
+          title: '1984',
+          isbn: '978-0-452-28423-4',
+          publishedDate: '1949-06-08',
+          genre: 'Dystopian Fiction',
+          authorId: authorId,
+        };
+
+        await request(app.getHttpServer())
+          .post('/books')
+          .send(createBookDto)
+          .expect(201);
+
         const response = await request(app.getHttpServer())
           .get(`/books?authorId=${authorId}`)
           .expect(200);
@@ -433,17 +562,33 @@ describe('Book Management API (e2e)', () => {
 
     describe('PATCH /books/:id', () => {
       it('should update a book successfully', async () => {
+        // Create a book first
+        const createBookDto = {
+          title: '1984',
+          isbn: '978-0-452-28423-4',
+          publishedDate: '1949-06-08',
+          genre: 'Dystopian Fiction',
+          authorId: authorId,
+        };
+
+        const createResponse = await request(app.getHttpServer())
+          .post('/books')
+          .send(createBookDto)
+          .expect(201);
+
+        const bookId = createResponse.body.id;
+
         const updateDto = {
           genre: 'Political Fiction',
         };
 
         const response = await request(app.getHttpServer())
-          .patch(`/books/${createdBookId}`)
+          .patch(`/books/${bookId}`)
           .send(updateDto)
           .expect(200);
 
         expect(response.body).toMatchObject({
-          id: createdBookId,
+          id: bookId,
           genre: 'Political Fiction',
         });
       });
@@ -458,14 +603,28 @@ describe('Book Management API (e2e)', () => {
 
     describe('DELETE /books/:id', () => {
       it('should delete a book successfully', async () => {
+        // Create a book first
+        const createBookDto = {
+          title: '1984',
+          isbn: '978-0-452-28423-4',
+          publishedDate: '1949-06-08',
+          genre: 'Dystopian Fiction',
+          authorId: authorId,
+        };
+
+        const createResponse = await request(app.getHttpServer())
+          .post('/books')
+          .send(createBookDto)
+          .expect(201);
+
+        const bookId = createResponse.body.id;
+
         await request(app.getHttpServer())
-          .delete(`/books/${createdBookId}`)
+          .delete(`/books/${bookId}`)
           .expect(204);
 
         // Verify book is deleted
-        await request(app.getHttpServer())
-          .get(`/books/${createdBookId}`)
-          .expect(404);
+        await request(app.getHttpServer()).get(`/books/${bookId}`).expect(404);
       });
 
       it('should return 404 when deleting non-existent book', async () => {
